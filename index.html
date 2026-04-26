@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ランダムポケモン図鑑</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(ellipse at top, #cc0000 0%, #880000 50%, #1a1a1a 100%);
+      font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .pokeball-bg {
+      position: fixed;
+      top: -30vw;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120vw;
+      height: 120vw;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.04);
+      pointer-events: none;
+    }
+
+    .card {
+      position: relative;
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 24px;
+      padding: 40px 64px 48px;
+      text-align: center;
+      min-width: 320px;
+      box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.5),
+        0 0 0 4px rgba(255, 255, 255, 0.15);
+      transition: transform 0.1s ease;
+    }
+
+    body:active .card {
+      transform: scale(0.98);
+    }
+
+    .card-inner {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .card-inner.fade-out {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+
+    .sprite-wrapper {
+      width: 160px;
+      height: 160px;
+      margin: 0 auto 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sprite {
+      width: 160px;
+      height: 160px;
+      image-rendering: pixelated;
+      object-fit: contain;
+    }
+
+    .sprite-placeholder {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: #eee;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    .number {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      color: #aaa;
+      margin-bottom: 8px;
+    }
+
+    .name-ja {
+      font-size: 2.8rem;
+      font-weight: 800;
+      color: #222;
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+    }
+
+    .name-en {
+      font-size: 1rem;
+      font-weight: 400;
+      color: #999;
+      text-transform: capitalize;
+      margin-top: 4px;
+      letter-spacing: 0.05em;
+    }
+
+    .name-ja.loading,
+    .name-en.loading {
+      color: #ddd;
+      background: #eee;
+      border-radius: 6px;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .divider {
+      width: 48px;
+      height: 4px;
+      background: #cc0000;
+      border-radius: 2px;
+      margin: 16px auto;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: #bbb;
+      letter-spacing: 0.08em;
+      margin-top: 28px;
+    }
+  </style>
+</head>
+<body>
+  <div class="pokeball-bg"></div>
+  <div class="card">
+    <div class="card-inner" id="inner">
+      <div class="sprite-wrapper">
+        <div class="sprite-placeholder" id="placeholder"></div>
+        <img class="sprite" id="sprite" style="display:none" alt="">
+      </div>
+      <div class="number" id="number">#---</div>
+      <div class="name-ja loading" id="nameJa">読み込み中</div>
+      <div class="name-en loading" id="nameEn">loading...</div>
+      <div class="divider"></div>
+      <div class="hint">タップ / クリックで次のポケモンへ</div>
+    </div>
+  </div>
+
+  <script>
+    const TOTAL = 1025;
+    let loading = false;
+
+    const inner      = document.getElementById('inner');
+    const numberEl   = document.getElementById('number');
+    const nameJaEl   = document.getElementById('nameJa');
+    const nameEnEl   = document.getElementById('nameEn');
+    const spriteEl   = document.getElementById('sprite');
+    const placeholder = document.getElementById('placeholder');
+
+    async function loadRandom() {
+      if (loading) return;
+      loading = true;
+
+      inner.classList.add('fade-out');
+      await wait(200);
+
+      setLoadingState();
+      inner.classList.remove('fade-out');
+
+      const id = Math.floor(Math.random() * TOTAL) + 1;
+
+      try {
+        const [pokemon, species] = await Promise.all([
+          fetch(`https://pokeapi.co/api/v2/pokemon/${id}`).then(r => r.json()),
+          fetch(`https://pokeapi.co/api/v2/pokemon-species/${id}`).then(r => r.json()),
+        ]);
+
+        const nameJa = species.names.find(n => n.language.name === 'ja-Hrkt')?.name
+                    || species.names.find(n => n.language.name === 'ja')?.name
+                    || pokemon.name;
+
+        const imgUrl = pokemon.sprites.other?.['official-artwork']?.front_default
+                    || pokemon.sprites.front_default;
+
+        inner.classList.add('fade-out');
+        await wait(150);
+
+        numberEl.textContent = `#${String(pokemon.id).padStart(3, '0')}`;
+        nameJaEl.textContent = nameJa;
+        nameJaEl.classList.remove('loading');
+        nameEnEl.textContent = pokemon.name;
+        nameEnEl.classList.remove('loading');
+
+        if (imgUrl) {
+          spriteEl.src = imgUrl;
+          spriteEl.onload = () => {
+            placeholder.style.display = 'none';
+            spriteEl.style.display = 'block';
+          };
+        }
+
+        inner.classList.remove('fade-out');
+      } catch {
+        nameJaEl.classList.remove('loading');
+        nameEnEl.classList.remove('loading');
+        nameJaEl.textContent = 'エラー';
+        nameEnEl.textContent = 'error';
+        numberEl.textContent = '#---';
+        inner.classList.remove('fade-out');
+      }
+
+      loading = false;
+    }
+
+    function setLoadingState() {
+      placeholder.style.display = 'block';
+      spriteEl.style.display = 'none';
+      spriteEl.src = '';
+      numberEl.textContent = '#---';
+      nameJaEl.textContent = '読み込み中';
+      nameJaEl.classList.add('loading');
+      nameEnEl.textContent = 'loading...';
+      nameEnEl.classList.add('loading');
+    }
+
+    function wait(ms) {
+      return new Promise(r => setTimeout(r, ms));
+    }
+
+    document.body.addEventListener('click', loadRandom);
+    loadRandom();
+  </script>
+</body>
+</html>
